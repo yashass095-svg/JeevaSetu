@@ -1,0 +1,385 @@
+.landing-nav {
+  animation: nav-arrive 650ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.hero-content > * {
+  animation: rise-in 700ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.hero-content > :nth-child(1) { animation-delay: 80ms; }
+.hero-content > :nth-child(2) { animation-delay: 150ms; }
+.hero-content > :nth-child(3) { animation-delay: 230ms; }
+.hero-content > :nth-child(4) { animation-delay: 300ms; }
+.hero-content > :nth-child(5) { animation-delay: 370ms; }
+
+.hero-content h1 span,
+.login-visual-copy h1 span {
+  background: linear-gradient(110deg, #4f7658 15%, #8aa37a 45%, #4f7658 75%);
+  background-size: 220% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: green-drift 16s ease-in-out infinite;
+}
+
+.hero-main-logo {
+  opacity: 0;
+  animation: hero-logo-arrive 700ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.hero-main-logo-bridge {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: bridge-draw 1.15s 180ms cubic-bezier(.2, .8, .2, 1) forwards;
+}
+
+.hero-main-logo-deck {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: bridge-draw 650ms 520ms cubic-bezier(.2, .8, .2, 1) forwards;
+}
+
+.hero-main-logo-supports,
+.hero-main-logo-people {
+  opacity: 0;
+  animation: hero-logo-detail 550ms 650ms cubic-bezier(.2, .8, .2, 1) forwards;
+}
+
+.hero-main-logo-bowl {
+  opacity: 0;
+  animation: hero-logo-detail 650ms 380ms cubic-bezier(.2, .8, .2, 1) forwards;
+}
+
+.hero-main-logo-leaf {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: hero-logo-leaf-grow 550ms 650ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.hero-main-logo-leaf-left {
+  animation-name: hero-logo-leaf-grow, hero-logo-leaf-sway;
+  animation-duration: 550ms, 8s;
+  animation-delay: 650ms, 1.2s;
+  animation-iteration-count: 1, infinite;
+}
+
+.hero-main-logo-leaf-right {
+  animation-name: hero-logo-leaf-grow, hero-logo-leaf-sway;
+  animation-duration: 550ms, 8s;
+  animation-delay: 760ms, 1.3s;
+  animation-iteration-count: 1, infinite;
+  animation-direction: normal, reverse;
+}
+
+.hero-main-logo-copy {
+  opacity: 0;
+  animation: hero-logo-detail 650ms 780ms cubic-bezier(.2, .8, .2, 1) forwards;
+}
+
+.art-sun {
+  animation: sun-breathe 8s ease-in-out infinite;
+}
+
+.art-orbit {
+  animation: orbit-turn 42s linear infinite;
+}
+
+.orbit-two {
+  animation-direction: reverse;
+  animation-duration: 58s;
+}
+
+.floating-leaf {
+  transform-origin: 50% 80%;
+  animation: leaf-sway 5.5s ease-in-out infinite;
+}
+
+.leaf-b { animation-delay: -2.2s; }
+
+.art-note {
+  animation: note-float 6.5s ease-in-out infinite;
+}
+
+.role-login-card,
+.stat-card,
+.role-card,
+.match-card {
+  animation: card-arrive 550ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.role-login-card:hover .role-login-icon {
+  transform: rotate(-5deg) scale(1.05);
+}
+
+.role-login-icon,
+.role-login-action span {
+  transition: transform 280ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.role-login-card:hover .role-login-action span {
+  transform: translateX(4px);
+}
+
+.button {
+  position: relative;
+  overflow: hidden;
+  transition:
+    background 180ms ease,
+    transform 180ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 180ms ease;
+}
+
+.button::after {
+  position: absolute;
+  inset: -20% auto -20% -45%;
+  width: 35%;
+  transform: skewX(-20deg);
+  background: linear-gradient(90deg, transparent, #ffffff50, transparent);
+  content: "";
+  transition: left 550ms cubic-bezier(.2, .8, .2, 1);
+  pointer-events: none;
+}
+
+.button:hover::after { left: 120%; }
+.button:active { transform: translateY(1px) scale(.99); }
+
+.status-pending_inspection .status-dot,
+.status-pending .status-dot {
+  animation: amber-pulse 2s ease-out infinite;
+}
+
+.tracking-live-dot {
+  animation: live-pulse 1.8s ease-out infinite;
+}
+
+.jeeva-logo-animated .jeeva-logo-bridge-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: logo-bridge-draw 850ms cubic-bezier(.2, .8, .2, 1) forwards;
+}
+
+.jeeva-logo-animated .jeeva-logo-bridge-deck {
+  animation-delay: 90ms;
+}
+
+.jeeva-logo-animated .jeeva-logo-supports {
+  opacity: 0;
+  animation: logo-support-arrive 380ms 540ms ease-out forwards;
+}
+
+.jeeva-logo-animated .jeeva-logo-bowl,
+.jeeva-logo-animated .jeeva-logo-food,
+.jeeva-logo-animated .jeeva-logo-food-stem {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logo-food-arrive 440ms 430ms cubic-bezier(.2, .8, .2, 1) forwards;
+}
+
+.jeeva-logo-animated .jeeva-logo-food { animation-delay: 500ms; }
+.jeeva-logo-animated .jeeva-logo-food-stem { animation-delay: 560ms; }
+
+.jeeva-logo-animated .jeeva-logo-leaves-grow {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: logo-leaves-grow 480ms 600ms cubic-bezier(.2, .8, .2, 1) forwards;
+}
+
+.jeeva-logo-animated .jeeva-logo-leaves-sway {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: logo-leaves-sway 5.5s 1.1s ease-in-out infinite;
+}
+
+.jeeva-logo-animated .jeeva-logo-copy {
+  opacity: 0;
+  transform: translateY(4px);
+  animation: logo-wordmark-arrive 460ms 700ms cubic-bezier(.2, .8, .2, 1) forwards;
+}
+
+.jeeva-logo-mark {
+  transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.jeeva-logo:hover .jeeva-logo-mark {
+  transform: translateY(-1px) scale(1.025);
+}
+
+.map-marker-drop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: marker-drop 450ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+@supports (animation-timeline: view()) {
+  .workflow-section,
+  .roles-section,
+  .human-note {
+    animation: section-reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 28%;
+  }
+
+  .workflow-common-steps::after {
+    animation: workflow-fill linear both;
+    animation-timeline: view();
+    animation-range: entry 20% cover 70%;
+  }
+}
+
+@keyframes nav-arrive {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes card-arrive {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes green-drift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@keyframes bridge-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes sun-breathe {
+  0%, 100% { opacity: .78; transform: scale(.98); }
+  50% { opacity: 1; transform: scale(1.03); }
+}
+
+@keyframes orbit-turn {
+  to { rotate: 360deg; }
+}
+
+@keyframes leaf-sway {
+  0%, 100% { rotate: -5deg; }
+  50% { rotate: 7deg; }
+}
+
+@keyframes note-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -7px; }
+}
+
+@keyframes amber-pulse {
+  0% { box-shadow: 0 0 0 0 #c39b5066; }
+  70%, 100% { box-shadow: 0 0 0 6px #c39b5000; }
+}
+
+@keyframes live-pulse {
+  0% { box-shadow: 0 0 0 0 #55a66a88; }
+  70%, 100% { box-shadow: 0 0 0 7px #55a66a00; }
+}
+
+@keyframes marker-drop {
+  from { opacity: 0; scale: .5; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes logo-bridge-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes logo-support-arrive {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes logo-food-arrive {
+  from { opacity: 0; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes logo-leaves-grow {
+  from { opacity: 0; scale: .35; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes logo-leaves-sway {
+  0%, 100% { rotate: -1.5deg; }
+  50% { rotate: 1.5deg; }
+}
+
+@keyframes logo-wordmark-arrive {
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hero-logo-arrive {
+  to { opacity: 1; }
+}
+
+@keyframes hero-logo-detail {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hero-logo-leaf-grow {
+  from { opacity: 0; scale: .65; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes hero-logo-leaf-sway {
+  0%, 100% { rotate: -1deg; }
+  50% { rotate: 2deg; }
+}
+
+@keyframes section-reveal {
+  from { opacity: .55; translate: 0 14px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes workflow-fill {
+  from { scale: 0 1; }
+  to { scale: 1 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+
+  .jeeva-logo-animated .jeeva-logo-bridge-line,
+  .jeeva-logo-animated .jeeva-logo-supports,
+  .jeeva-logo-animated .jeeva-logo-bowl,
+  .jeeva-logo-animated .jeeva-logo-food,
+  .jeeva-logo-animated .jeeva-logo-food-stem,
+  .jeeva-logo-animated .jeeva-logo-leaves-grow,
+  .jeeva-logo-animated .jeeva-logo-leaves-sway,
+  .jeeva-logo-animated .jeeva-logo-copy {
+    animation: none !important;
+    opacity: 1;
+    stroke-dashoffset: 0;
+    transform: none;
+    translate: none;
+    scale: 1;
+    rotate: 0deg;
+  }
+
+  .hero-main-logo,
+  .hero-main-logo-bridge,
+  .hero-main-logo-deck,
+  .hero-main-logo-supports,
+  .hero-main-logo-people,
+  .hero-main-logo-bowl,
+  .hero-main-logo-leaf,
+  .hero-main-logo-copy {
+    animation: none !important;
+    opacity: 1;
+    stroke-dashoffset: 0;
+    transform: none;
+  }
+}

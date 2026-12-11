@@ -1,0 +1,14 @@
+{
+  "name": "jeevasetu-admin-tools",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Local-only Firebase Admin SDK utilities for JeevaSetu",
+  "scripts": {
+    "provision:staff": "node provision-staff.mjs provision",
+    "audit:unprofiled": "node provision-staff.mjs audit-unprofiled",
+    "cleanup:staff": "node provision-staff.mjs cleanup"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.7.0"
+  }
+}

@@ -4,16 +4,30 @@ import Link from "next/link";
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { DonationCard } from "@/components/donation-card";
+import { NgoDonationDetails } from "@/components/ngo-donation-details";
+import {
+  NgoPreferencesPanel,
+  useNgoPreferences,
+} from "@/components/ngo-preferences";
 import { StatCard } from "@/components/stat-card";
 import { StatusBadge } from "@/components/status-badge";
-import { useDemoData } from "@/components/app-provider";
+import { useAppData } from "@/components/app-provider";
 import {
+  acceptDonation,
+  confirmDonationPickup,
+  captureDonationLocation,
   declineDonationForNgo,
-  recordInspection,
-  setDonationStatus,
+  updateInspectionStatus,
   updateRecoveryRequest,
-} from "@/lib/demo-store";
-import type { RecoveryMethod, UserRole } from "@/types";
+} from "@/lib/firestore-service";
+import { getFirebaseErrorMessage } from "@/lib/firebase-errors";
+import { NgoDonationTrackingControls } from "@/components/donation-tracking";
+import type {
+  LocationUnavailableReason,
+  NgoPreferences,
+  RecoveryMethod,
+  UserRole,
+} from "@/types";
 
 const roleCopy: Record<UserRole, { title: string; subtitle: string }> = {
   donor: {
@@ -62,8 +76,37 @@ function EmptyState({ children }: { children: React.ReactNode }) {
   return <div className="empty-state">{children}</div>;
 }
 
-function InspectionQueue() {
-  const { donations } = useDemoData();
+type RunAction = (action: () => Promise<void>) => void;
+
+function pickupLocationMessage(reason: LocationUnavailableReason | "tracking_start_failed" | null) {
+  switch (reason) {
+    case "unsupported":
+      return "This browser does not support GPS.";
+    case "permission_denied":
+      return "GPS permission was denied.";
+    case "position_unavailable":
+      return "The device could not determine a GPS position.";
+    case "timeout":
+      return "GPS did not return a position in time.";
+    case "invalid_position":
+      return "The device returned an invalid GPS position.";
+    case "tracking_start_failed":
+      return "Live location could not be saved.";
+    case "unknown":
+      return "GPS is currently unavailable.";
+    default:
+      return "No GPS location was available.";
+  }
+}
+
+function InspectionQueue({
+  onAction,
+  disabled,
+}: {
+  onAction: RunAction;
+  disabled: boolean;
+}) {
+  const { donations } = useAppData();
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [methods, setMethods] = useState<Record<string, RecoveryMethod>>({});
   const pending = donations.filter(
@@ -108,13 +151,15 @@ function InspectionQueue() {
             <div className="button-row">
               <button
                 className="button button-danger"
-                disabled={!notes[donation.id]?.trim()}
+                disabled={disabled || !notes[donation.id]?.trim()}
                 onClick={() =>
-                  recordInspection(
-                    donation.id,
-                    "unsuitable",
-                    notes[donation.id].trim(),
-                    methods[donation.id] ?? "composting",
+                  onAction(() =>
+                    updateInspectionStatus(
+                      donation.id,
+                      "unsuitable",
+                      notes[donation.id].trim(),
+                      methods[donation.id] ?? "composting",
+                    ),
                   )
                 }
               >
@@ -122,13 +167,15 @@ function InspectionQueue() {
               </button>
               <button
                 className="button button-primary"
-                disabled={!notes[donation.id]?.trim()}
+                disabled={disabled || !notes[donation.id]?.trim()}
                 onClick={() =>
-                  recordInspection(
-                    donation.id,
-                    "suitable",
-                    notes[donation.id].trim(),
-                    methods[donation.id] ?? "composting",
+                  onAction(() =>
+                    updateInspectionStatus(
+                      donation.id,
+                      "suitable",
+                      notes[donation.id].trim(),
+                      methods[donation.id] ?? "composting",
+                    ),
                   )
                 }
               >
@@ -142,33 +189,59 @@ function InspectionQueue() {
   );
 }
 
-function NgoQueue() {
-  const { donations, ngoDeclinedDonationIds } = useDemoData();
+function NgoQueue({
+  onAction,
+  disabled,
+  preferences,
+}: {
+  onAction: RunAction;
+  disabled: boolean;
+  preferences: NgoPreferences;
+}) {
+  const { donations, ngoDeclinedDonationIds } = useAppData();
+  const [pickupMessages, setPickupMessages] = useState<Record<string, string>>({});
   const available = donations.filter((item) =>
     ["available_for_ngo", "accepted", "picked_up"].includes(item.status) &&
     !ngoDeclinedDonationIds.includes(item.id),
   );
+  const rankedAvailable = [...available].sort(
+    (first, second) =>
+      new Date(first.pickupDeadline).getTime() -
+      new Date(second.pickupDeadline).getTime(),
+  );
 
   return (
     <div className="stack-list">
-      {available.length === 0 ? (
+      {rankedAvailable.length === 0 ? (
         <EmptyState>No suitable donations are available right now.</EmptyState>
       ) : (
-        available.map((donation) => (
-          <DonationCard donation={donation} key={donation.id}>
+        rankedAvailable.map((donation) => (
+          <DonationCard
+            donation={donation}
+            key={donation.id}
+            details={
+              <NgoDonationDetails
+                donation={donation}
+                preferences={preferences}
+              />
+            }
+          >
             {donation.status === "available_for_ngo" && (
               <>
-                <span className="recommendation-note">Nearby campus pilot match</span>
                 <div className="button-row">
                   <button
                     className="button button-secondary"
-                    onClick={() => declineDonationForNgo(donation.id)}
+                    disabled={disabled}
+                    onClick={() =>
+                      onAction(() => declineDonationForNgo(donation.id))
+                    }
                   >
                     Decline
                   </button>
                   <button
                     className="button button-primary"
-                    onClick={() => setDonationStatus(donation.id, "accepted")}
+                    disabled={disabled}
+                    onClick={() => onAction(() => acceptDonation(donation.id))}
                   >
                     Accept
                   </button>
@@ -178,18 +251,36 @@ function NgoQueue() {
             {donation.status === "accepted" && (
               <button
                 className="button button-primary"
-                onClick={() => setDonationStatus(donation.id, "picked_up")}
+                disabled={disabled}
+                onClick={() => onAction(async () => {
+                  const location = await captureDonationLocation();
+                  const result = await confirmDonationPickup(donation.id, location);
+                  setPickupMessages({
+                    ...pickupMessages,
+                    [donation.id]: result.confirmedStatus === "distributed"
+                      ? "Pickup and distribution were already confirmed."
+                      : result.trackingStarted
+                        ? "Pickup confirmed. Live location sharing has started."
+                        : `Pickup confirmed. ${pickupLocationMessage(result.trackingUnavailableReason)} Distribution can continue without GPS.`,
+                  });
+                })}
               >
                 Confirm pickup
               </button>
             )}
             {donation.status === "picked_up" && (
-              <button
-                className="button button-primary"
-                onClick={() => setDonationStatus(donation.id, "distributed")}
-              >
-                Confirm distribution
-              </button>
+              <>
+                {pickupMessages[donation.id] && (
+                  <p className="tracking-status" role="status">
+                    {pickupMessages[donation.id]}
+                  </p>
+                )}
+                <NgoDonationTrackingControls
+                  donation={donation}
+                  onAction={onAction}
+                  disabled={disabled}
+                />
+              </>
             )}
           </DonationCard>
         ))
@@ -198,8 +289,56 @@ function NgoQueue() {
   );
 }
 
-function RecoveryQueue() {
-  const { donations, recoveryRequests } = useDemoData();
+function NgoDashboardContents({
+  available,
+  accepted,
+  pickedUp,
+  distributed,
+  onAction,
+  disabled,
+}: {
+  available: number;
+  accepted: number;
+  pickedUp: number;
+  distributed: number;
+  onAction: RunAction;
+  disabled: boolean;
+}) {
+  const { preferences, isLoaded, storageError, savePreferences } =
+    useNgoPreferences();
+
+  return (
+    <>
+      <section className="stat-grid" aria-label="NGO summary">
+        <StatCard label="Available donations" value={available} detail="Human-reviewed for NGO partners" icon="↗" />
+        <StatCard label="Accepted donations" value={accepted} detail="Ready for collection" icon="♡" tone="blue" />
+        <StatCard label="Pickup pending" value={accepted + pickedUp} detail="Accepted or in hand-off" icon="◷" tone="amber" />
+        <StatCard label="Distribution completed" value={distributed} detail="Confirmed by partner" icon="✓" />
+      </section>
+      <NgoPreferencesPanel
+        preferences={preferences}
+        isLoaded={isLoaded}
+        storageError={storageError}
+        savePreferences={savePreferences}
+      />
+      <SectionHeading title="Suitable donations" note="Review the available information, then accept or decline manually." />
+      <NgoQueue
+        onAction={onAction}
+        disabled={disabled}
+        preferences={preferences}
+      />
+    </>
+  );
+}
+
+function RecoveryQueue({
+  onAction,
+  disabled,
+}: {
+  onAction: RunAction;
+  disabled: boolean;
+}) {
+  const { donations, recoveryRequests } = useAppData();
   return (
     <div className="stack-list">
       {recoveryRequests.length === 0 ? (
@@ -228,8 +367,9 @@ function RecoveryQueue() {
                 {request.status === "pending" && (
                   <button
                     className="button button-primary"
+                    disabled={disabled}
                     onClick={() =>
-                      updateRecoveryRequest(request.id, "accepted")
+                      onAction(() => updateRecoveryRequest(request, "accepted"))
                     }
                   >
                     Accept request
@@ -238,8 +378,9 @@ function RecoveryQueue() {
                 {request.status === "accepted" && (
                   <button
                     className="button button-primary"
+                    disabled={disabled}
                     onClick={() =>
-                      updateRecoveryRequest(request.id, "recovered")
+                      onAction(() => updateRecoveryRequest(request, "recovered"))
                     }
                   >
                     Mark recovered
@@ -255,7 +396,27 @@ function RecoveryQueue() {
 }
 
 export function RoleDashboard({ role }: { role: UserRole }) {
-  const { donations, recoveryRequests } = useDemoData();
+  const {
+    donations,
+    recoveryRequests,
+    userCount,
+    error: dataError,
+    refresh,
+  } = useAppData();
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isActionPending, setIsActionPending] = useState(false);
+  async function runAction(action: () => Promise<void>) {
+    setIsActionPending(true);
+    setActionError(null);
+    try {
+      await action();
+      await refresh();
+    } catch (error) {
+      setActionError(getFirebaseErrorMessage(error, "update this record"));
+    } finally {
+      setIsActionPending(false);
+    }
+  }
   const copy = roleCopy[role];
   const pending = donations.filter((d) => d.status === "pending_inspection");
   const available = donations.filter((d) => d.status === "available_for_ngo");
@@ -294,6 +455,12 @@ export function RoleDashboard({ role }: { role: UserRole }) {
         )}
       </section>
 
+      {(dataError || actionError) && (
+        <p className="form-error" role="alert">
+          {actionError ?? dataError}
+        </p>
+      )}
+
       {role === "donor" && (
         <>
           <section className="stat-grid" aria-label="Donation summary">
@@ -308,7 +475,7 @@ export function RoleDashboard({ role }: { role: UserRole }) {
           />
           <div className="stack-list">
             {donations.slice(0, 4).map((donation) => (
-              <DonationCard donation={donation} key={donation.id} />
+              <DonationCard donation={donation} key={donation.id} showTracking />
             ))}
           </div>
         </>
@@ -326,21 +493,22 @@ export function RoleDashboard({ role }: { role: UserRole }) {
             <strong>Inspector-controlled decision</strong>
             <span>JeevaSetu does not use AI to determine food safety.</span>
           </div>
-          <InspectionQueue />
+          <InspectionQueue
+            onAction={runAction}
+            disabled={isActionPending}
+          />
         </>
       )}
 
       {role === "ngo" && (
-        <>
-          <section className="stat-grid" aria-label="NGO summary">
-            <StatCard label="Available donations" value={available.length} detail="Human-reviewed for NGO partners" icon="↗" />
-            <StatCard label="Accepted donations" value={accepted.length} detail="Ready for collection" icon="♡" tone="blue" />
-            <StatCard label="Pickup pending" value={accepted.length + pickedUp.length} detail="Accepted or in hand-off" icon="◷" tone="amber" />
-            <StatCard label="Distribution completed" value={distributed.length} detail="Confirmed by partner" icon="✓" />
-          </section>
-          <SectionHeading title="Suitable donations" note="Accept, collect, then confirm distribution." />
-          <NgoQueue />
-        </>
+        <NgoDashboardContents
+          available={available.length}
+          accepted={accepted.length}
+          pickedUp={pickedUp.length}
+          distributed={distributed.length}
+          onAction={runAction}
+          disabled={isActionPending}
+        />
       )}
 
       {role === "recovery" && (
@@ -351,22 +519,30 @@ export function RoleDashboard({ role }: { role: UserRole }) {
             <StatCard label="Completed recovery" value={completedRecovery.length} detail="Marked recovered" icon="✓" />
           </section>
           <SectionHeading title="Recovery referrals" note="Only food rejected from the edible-food workflow appears here." />
-          <RecoveryQueue />
+          <RecoveryQueue onAction={runAction} disabled={isActionPending} />
         </>
       )}
 
       {role === "admin" && (
         <>
           <section className="stat-grid" aria-label="Pilot summary">
-            <StatCard label="Total users" value="5" detail="Sample pilot roles" icon="♧" />
-            <StatCard label="Food donations" value={donations.length} detail="All demo statuses" icon="↗" />
+            <StatCard label="Total users" value={userCount ?? 0} detail="Registered role profiles" icon="♧" />
+            <StatCard label="Food donations" value={donations.length} detail="All Firestore statuses" icon="↗" />
             <StatCard label="Food distributed" value={distributed.length} detail="Confirmed hand-offs" icon="✓" />
             <StatCard label="Recovery referrals" value={recoveryRequests.length} detail="Organic waste pathway" icon="⌁" tone="amber" />
           </section>
-          <SectionHeading title="All pilot donations" note="A sample overview of the ATME campus pilot." />
+          <SectionHeading
+            title="All pilot donations"
+            note="Live records from Cloud Firestore."
+            action={
+              <Link className="text-link" href="/dashboard/admin/impact">
+                View impact <span aria-hidden="true">→</span>
+              </Link>
+            }
+          />
           <div className="stack-list">
             {donations.map((donation) => (
-              <DonationCard donation={donation} key={donation.id} />
+              <DonationCard donation={donation} key={donation.id} showTracking />
             ))}
             {donations.length === 0 && <EmptyState>No donations have been listed yet.</EmptyState>}
           </div>
@@ -375,7 +551,7 @@ export function RoleDashboard({ role }: { role: UserRole }) {
 
       <footer className="dashboard-footer">
         <span>JeevaSetu · ATME campus pilot</span>
-        <span>Demo data is saved in this browser</span>
+        <span>Records are stored in Cloud Firestore</span>
       </footer>
     </AppShell>
   );

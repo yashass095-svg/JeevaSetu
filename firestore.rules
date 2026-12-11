@@ -1,0 +1,502 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function hasRole(role) {
+      return signedIn()
+        && role in ['donor', 'inspector', 'ngo', 'recovery', 'admin']
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
+    }
+
+    function donationPath(donationId) {
+      return /databases/$(database)/documents/food_donations/$(donationId);
+    }
+
+    function trackingPath(donationId) {
+      return /databases/$(database)/documents/food_donations/$(donationId)/tracking/current;
+    }
+
+    function recoveryRequestPath(donationId) {
+      return /databases/$(database)/documents/recovery_requests/$(donationId);
+    }
+
+    function validTrackingFields(data) {
+      return data.keys().hasOnly([
+          'volunteerUid', 'latitude', 'longitude', 'accuracyM', 'startedAt',
+          'updatedAt', 'isActive', 'stoppedAt'
+        ])
+        && data.keys().hasAll([
+          'volunteerUid', 'latitude', 'longitude', 'accuracyM', 'startedAt',
+          'updatedAt', 'isActive', 'stoppedAt'
+        ]);
+    }
+
+    function validActiveTracking(data, volunteerUid) {
+      return validTrackingFields(data)
+        && data.volunteerUid == volunteerUid
+        && data.latitude is number
+        && data.latitude >= -90
+        && data.latitude <= 90
+        && data.longitude is number
+        && data.longitude >= -180
+        && data.longitude <= 180
+        && data.accuracyM is number
+        && data.accuracyM > 0
+        && data.accuracyM <= 100000
+        && data.startedAt is timestamp
+        && data.updatedAt == request.time
+        && data.isActive == true
+        && data.stoppedAt == null;
+    }
+
+    function validClearedTracking(data, volunteerUid) {
+      return validTrackingFields(data)
+        && data.volunteerUid == volunteerUid
+        && data.latitude == null
+        && data.longitude == null
+        && data.accuracyM == null
+        && data.startedAt is timestamp
+        && data.updatedAt is timestamp
+        && data.isActive == false
+        && data.stoppedAt is timestamp;
+    }
+
+    function canReadDonationTracking(donationId) {
+      return hasRole('admin')
+        || (
+          hasRole('donor')
+          && get(donationPath(donationId)).data.donorId == request.auth.uid
+        )
+        || (
+          hasRole('ngo')
+          && get(donationPath(donationId)).data.acceptedBy == request.auth.uid
+        );
+    }
+
+    function pickupTrackingAfter(donationId, volunteerUid) {
+      return !existsAfter(trackingPath(donationId))
+        || (
+          !exists(trackingPath(donationId))
+          && validActiveTracking(
+            getAfter(trackingPath(donationId)).data,
+            volunteerUid
+          )
+        );
+    }
+
+    function distributionTrackingAfter(donationId, volunteerUid) {
+      return !existsAfter(trackingPath(donationId))
+        || (
+          exists(trackingPath(donationId))
+          && validClearedTracking(
+            getAfter(trackingPath(donationId)).data,
+            volunteerUid
+          )
+          && (
+            get(trackingPath(donationId)).data.isActive == false
+            || (
+              get(trackingPath(donationId)).data.isActive == true
+              && getAfter(trackingPath(donationId)).data.updatedAt == request.time
+              && getAfter(trackingPath(donationId)).data.stoppedAt == request.time
+            )
+          )
+        );
+    }
+
+    function validNormalTrackingUpdate(donationId) {
+      return hasRole('ngo')
+        && get(donationPath(donationId)).data.status == 'picked_up'
+        && get(donationPath(donationId)).data.acceptedBy == request.auth.uid
+        && resource.data.isActive == true
+        && resource.data.volunteerUid == request.auth.uid
+        && request.resource.data.volunteerUid == resource.data.volunteerUid
+        && request.resource.data.startedAt == resource.data.startedAt
+        && request.resource.data.stoppedAt == null
+        && request.resource.data.isActive == true
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['latitude', 'longitude', 'accuracyM', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90
+        && request.resource.data.latitude <= 90
+        && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180
+        && request.resource.data.longitude <= 180
+        && request.resource.data.accuracyM is number
+        && request.resource.data.accuracyM > 0
+        && request.resource.data.accuracyM <= 100000;
+    }
+
+    function validManualTrackingStop(donationId) {
+      return hasRole('ngo')
+        && get(donationPath(donationId)).data.status == 'picked_up'
+        && get(donationPath(donationId)).data.acceptedBy == request.auth.uid
+        && resource.data.isActive == true
+        && resource.data.volunteerUid == request.auth.uid
+        && request.resource.data.volunteerUid == resource.data.volunteerUid
+        && request.resource.data.startedAt == resource.data.startedAt
+        && request.resource.data.latitude == null
+        && request.resource.data.longitude == null
+        && request.resource.data.accuracyM == null
+        && request.resource.data.isActive == false
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.stoppedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly([
+            'latitude', 'longitude', 'accuracyM', 'isActive', 'updatedAt',
+            'stoppedAt'
+          ]);
+    }
+
+    function validDistributionTrackingStop(donationId) {
+      return hasRole('ngo')
+        && get(donationPath(donationId)).data.status == 'picked_up'
+        && get(donationPath(donationId)).data.acceptedBy == request.auth.uid
+        && getAfter(donationPath(donationId)).data.status == 'distributed'
+        && getAfter(donationPath(donationId)).data.acceptedBy == request.auth.uid
+        && resource.data.isActive == true
+        && resource.data.volunteerUid == request.auth.uid
+        && request.resource.data.volunteerUid == resource.data.volunteerUid
+        && request.resource.data.startedAt == resource.data.startedAt
+        && request.resource.data.latitude == null
+        && request.resource.data.longitude == null
+        && request.resource.data.accuracyM == null
+        && request.resource.data.isActive == false
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.stoppedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly([
+            'latitude', 'longitude', 'accuracyM', 'isActive', 'updatedAt',
+            'stoppedAt'
+          ]);
+    }
+
+    match /users/{userId} {
+      allow get: if signedIn()
+        && (request.auth.uid == userId || hasRole('admin'));
+      allow list: if hasRole('admin');
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'name', 'email', 'role', 'phone', 'location', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'name', 'email', 'role', 'phone', 'location', 'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == 'donor'
+        && request.resource.data.phone == ''
+        && request.resource.data.location == ''
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /food_donations/{donationId} {
+      allow get, list: if hasRole('admin')
+        || hasRole('inspector')
+        || (hasRole('donor') && resource.data.donorId == request.auth.uid)
+        || (hasRole('ngo') && (
+          resource.data.status == 'available_for_ngo'
+          || resource.data.acceptedBy == request.auth.uid
+        ))
+        || (hasRole('recovery') && (
+          (
+            resource.data.status == 'recovery_referred'
+            && resource.data.recoveryPartnerId == null
+          )
+          || (
+            resource.data.status == 'recovery_referred'
+            && resource.data.recoveryPartnerId == request.auth.uid
+          )
+          || (
+            resource.data.status == 'recovered'
+            && resource.data.recoveryPartnerId == request.auth.uid
+          )
+        ));
+
+      allow create: if hasRole('donor')
+        && request.resource.data.keys().hasOnly([
+          'donorId', 'foodName', 'foodCategory', 'quantity', 'preparedTime',
+          'pickupDeadline', 'location', 'latitude', 'longitude', 'status',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'donorId', 'foodName', 'foodCategory', 'quantity', 'preparedTime',
+          'pickupDeadline', 'location', 'latitude', 'longitude', 'status',
+          'createdAt'
+        ])
+        && request.resource.data.donorId == request.auth.uid
+        && request.resource.data.foodName is string
+        && request.resource.data.foodName.size() > 0
+        && request.resource.data.foodName.size() <= 80
+        && request.resource.data.foodCategory in [
+          'Prepared meal', 'Produce', 'Bakery', 'Packaged food',
+          'Organic by-product'
+        ]
+        && request.resource.data.quantity is number
+        && request.resource.data.quantity > 0
+        && request.resource.data.quantity <= 10000
+        && request.resource.data.quantity % 1 == 0
+        && request.resource.data.preparedTime is timestamp
+        && request.resource.data.pickupDeadline is timestamp
+        && request.resource.data.pickupDeadline > request.resource.data.preparedTime
+        && request.resource.data.location is string
+        && request.resource.data.location.size() > 0
+        && request.resource.data.location.size() <= 160
+        && (
+          (
+            request.resource.data.latitude == null
+            && request.resource.data.longitude == null
+          )
+          || (
+            request.resource.data.latitude is number
+            && request.resource.data.longitude is number
+            && request.resource.data.latitude >= -90
+            && request.resource.data.latitude <= 90
+            && request.resource.data.longitude >= -180
+            && request.resource.data.longitude <= 180
+          )
+        )
+        && request.resource.data.status == 'pending_inspection'
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if (
+        hasRole('inspector')
+        && resource.data.status == 'pending_inspection'
+        && request.resource.data.status in ['available_for_ngo', 'recovery_referred']
+        && resource.data.get('recoveryPartnerId', null) == null
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'recoveryPartnerId', 'updatedAt'])
+        && request.resource.data.recoveryPartnerId == null
+        && request.resource.data.updatedAt == request.time
+        && (
+          request.resource.data.status == 'available_for_ngo'
+          || (
+            !exists(recoveryRequestPath(donationId))
+            && existsAfter(recoveryRequestPath(donationId))
+            && getAfter(recoveryRequestPath(donationId)).data.donationId
+              == donationId
+            && getAfter(recoveryRequestPath(donationId)).data.status
+              == 'pending'
+            && getAfter(recoveryRequestPath(donationId)).data.recoveryPartnerId
+              == null
+          )
+        )
+        && getAfter(
+          /databases/$(database)/documents/inspections/$(donationId)
+        ).data.inspectorId == request.auth.uid
+        && getAfter(
+          /databases/$(database)/documents/inspections/$(donationId)
+        ).data.decision == (
+          request.resource.data.status == 'available_for_ngo'
+            ? 'suitable'
+            : 'unsuitable'
+        )
+      ) || (
+        hasRole('ngo')
+        && resource.data.status == 'available_for_ngo'
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.acceptedBy == request.auth.uid
+        && request.resource.data.acceptedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'acceptedBy', 'acceptedAt', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+      ) || (
+        hasRole('ngo')
+        && resource.data.status == 'accepted'
+        && resource.data.acceptedBy == request.auth.uid
+        && request.resource.data.status == 'picked_up'
+        && request.resource.data.pickedUpAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'pickedUpAt', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && pickupTrackingAfter(donationId, request.auth.uid)
+      ) || (
+        hasRole('ngo')
+        && resource.data.status == 'picked_up'
+        && resource.data.acceptedBy == request.auth.uid
+        && request.resource.data.status == 'distributed'
+        && request.resource.data.distributedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'distributedAt', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && distributionTrackingAfter(donationId, request.auth.uid)
+      ) || (
+        hasRole('recovery')
+        && resource.data.status == 'recovery_referred'
+        && request.resource.data.status == 'recovery_referred'
+        && resource.data.recoveryPartnerId == null
+        && request.resource.data.recoveryPartnerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['recoveryPartnerId', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && getAfter(recoveryRequestPath(donationId)).data.status == 'accepted'
+        && getAfter(recoveryRequestPath(donationId)).data.recoveryPartnerId
+          == request.auth.uid
+      ) || (
+        hasRole('recovery')
+        && resource.data.status == 'recovery_referred'
+        && resource.data.recoveryPartnerId == request.auth.uid
+        && request.resource.data.status == 'recovered'
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && getAfter(recoveryRequestPath(donationId)).data.status == 'recovered'
+        && getAfter(recoveryRequestPath(donationId)).data.recoveryPartnerId
+          == request.auth.uid
+      );
+
+      allow delete: if false;
+    }
+
+    match /food_donations/{donationId}/tracking/{trackingId} {
+      allow get: if trackingId == 'current'
+        && canReadDonationTracking(donationId);
+      allow list: if false;
+
+      allow create: if trackingId == 'current'
+        && hasRole('ngo')
+        && !exists(trackingPath(donationId))
+        && get(donationPath(donationId)).data.status == 'accepted'
+        && get(donationPath(donationId)).data.acceptedBy == request.auth.uid
+        && getAfter(donationPath(donationId)).data.status == 'picked_up'
+        && getAfter(donationPath(donationId)).data.acceptedBy == request.auth.uid
+        && validActiveTracking(request.resource.data, request.auth.uid)
+        && request.resource.data.startedAt == request.time;
+
+      allow update: if trackingId == 'current'
+        && (
+          validNormalTrackingUpdate(donationId)
+          || validManualTrackingStop(donationId)
+          || validDistributionTrackingStop(donationId)
+        );
+      allow delete: if false;
+    }
+
+    match /inspections/{inspectionId} {
+      allow get, list: if hasRole('admin') || hasRole('inspector');
+      allow create: if hasRole('inspector')
+        && request.resource.data.keys().hasOnly([
+          'donationId', 'inspectorId', 'decision', 'notes', 'inspectedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'donationId', 'inspectorId', 'decision', 'notes', 'inspectedAt'
+        ])
+        && request.resource.data.inspectorId == request.auth.uid
+        && request.resource.data.decision in ['suitable', 'unsuitable']
+        && request.resource.data.notes is string
+        && request.resource.data.notes.size() > 0
+        && request.resource.data.notes.size() <= 500
+        && request.resource.data.inspectedAt == request.time
+        && request.resource.data.donationId == inspectionId
+        && getAfter(
+          /databases/$(database)/documents/food_donations/$(request.resource.data.donationId)
+        ).data.status == (
+          request.resource.data.decision == 'suitable'
+            ? 'available_for_ngo'
+            : 'recovery_referred'
+        );
+      allow update, delete: if false;
+    }
+
+    match /recovery_requests/{requestId} {
+      allow get, list: if hasRole('admin')
+        || hasRole('inspector')
+        || (
+          hasRole('recovery')
+          && (
+            resource.data.status == 'pending'
+            || resource.data.recoveryPartnerId == request.auth.uid
+          )
+        );
+      allow create: if hasRole('inspector')
+        && requestId == request.resource.data.donationId
+        && request.resource.data.keys().hasOnly([
+          'donationId', 'recoveryPartnerId', 'recoveryMethod', 'status',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'donationId', 'recoveryPartnerId', 'recoveryMethod', 'status',
+          'createdAt'
+        ])
+        && request.resource.data.recoveryPartnerId == null
+        && request.resource.data.recoveryMethod in [
+          'composting', 'biodegradable_processing', 'farming'
+        ]
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && getAfter(
+          /databases/$(database)/documents/food_donations/$(request.resource.data.donationId)
+        ).data.status == 'recovery_referred'
+        && getAfter(
+          /databases/$(database)/documents/food_donations/$(request.resource.data.donationId)
+        ).data.recoveryPartnerId == null
+        && getAfter(
+          /databases/$(database)/documents/inspections/$(request.resource.data.donationId)
+        ).data.decision == 'unsuitable'
+        && getAfter(
+          /databases/$(database)/documents/inspections/$(request.resource.data.donationId)
+        ).data.inspectorId == request.auth.uid;
+      allow update: if (
+        hasRole('recovery')
+        && resource.data.status == 'pending'
+        && resource.data.recoveryPartnerId == null
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.recoveryPartnerId == request.auth.uid
+        && request.resource.data.acceptedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'recoveryPartnerId', 'acceptedAt'])
+        && getAfter(
+          /databases/$(database)/documents/food_donations/$(resource.data.donationId)
+        ).data.status == 'recovery_referred'
+        && getAfter(
+          /databases/$(database)/documents/food_donations/$(resource.data.donationId)
+        ).data.recoveryPartnerId == request.auth.uid
+      ) || (
+        hasRole('recovery')
+        && resource.data.status == 'accepted'
+        && resource.data.recoveryPartnerId == request.auth.uid
+        && request.resource.data.status == 'recovered'
+        && request.resource.data.recoveredAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'recoveredAt'])
+        && getAfter(
+          /databases/$(database)/documents/food_donations/$(resource.data.donationId)
+        ).data.status == 'recovered'
+        && getAfter(
+          /databases/$(database)/documents/food_donations/$(resource.data.donationId)
+        ).data.recoveryPartnerId == request.auth.uid
+      );
+      allow delete: if false;
+    }
+
+    match /ngo_declines/{declineId} {
+      allow get, list: if hasRole('admin')
+        || (hasRole('ngo') && resource.data.ngoId == request.auth.uid);
+      allow create: if hasRole('ngo')
+        && request.resource.data.keys().hasOnly([
+          'donationId', 'ngoId', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'donationId', 'ngoId', 'createdAt'
+        ])
+        && request.resource.data.ngoId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && get(
+          /databases/$(database)/documents/food_donations/$(request.resource.data.donationId)
+        ).data.status == 'available_for_ngo';
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

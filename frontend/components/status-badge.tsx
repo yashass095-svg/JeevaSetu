@@ -2,8 +2,6 @@ import type { DonationStatus, RecoveryStatus } from "@/types";
 
 const statusLabels: Record<DonationStatus | RecoveryStatus, string> = {
   pending_inspection: "Pending inspection",
-  suitable: "Suitable",
-  unsuitable: "Unsuitable",
   available_for_ngo: "Available for NGO",
   accepted: "Accepted",
   picked_up: "Picked up",

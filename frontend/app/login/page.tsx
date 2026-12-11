@@ -1,28 +1,57 @@
 import Link from "next/link";
-import { BrandMark } from "@/components/brand-mark";
+import { JeevaSetuLogo } from "@/components/jeeva-setu-logo";
 import { LoginForm } from "@/components/login-form";
+import type { UserRole } from "@/types";
 
-export default function LoginPage() {
+const roleLabels: Record<UserRole, string> = {
+  donor: "Donor",
+  inspector: "Inspector",
+  ngo: "NGO Partner",
+  recovery: "Recovery Partner",
+  admin: "Administrator",
+};
+
+const validRoles = new Set<string>(Object.keys(roleLabels));
+
+function isUserRole(value: string): value is UserRole {
+  return validRoles.has(value);
+}
+
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ role?: string | string[] }>;
+}) {
+  const { role } = await searchParams;
+  const selectedRole =
+    typeof role === "string" && isUserRole(role) ? role : null;
+
   return (
     <main className="login-page">
       <div className="login-visual">
-        <Link href="/" className="login-brand"><BrandMark /></Link>
+        <Link href="/" className="login-brand">
+          <JeevaSetuLogo variant="horizontal" />
+        </Link>
         <div className="login-visual-copy">
           <span className="eyebrow"><span className="eyebrow-line" /> ATME CAMPUS PILOT</span>
           <h1>A little care<br />goes a <span>long way.</span></h1>
-          <p>Sign in to explore the JeevaSetu Week 1 demo and its local food-sharing workflow.</p>
+          <p>Sign in to coordinate food sharing and follow every hand-off in the JeevaSetu pilot.</p>
         </div>
         <div className="login-visual-foot"><span>⌁</span> A bridge from surplus to shared wellbeing.</div>
       </div>
       <section className="login-panel">
         <Link href="/" className="back-link">← Back to home</Link>
         <div className="login-card">
-          <span className="eyebrow"><span className="eyebrow-line" /> DEMO ACCESS</span>
+          <span className="eyebrow"><span className="eyebrow-line" /> ACCOUNT ACCESS</span>
           <h2>Welcome to JeevaSetu</h2>
-          <p className="login-intro">Choose a role to preview its pilot dashboard.</p>
-          <LoginForm />
-          <div className="login-divider"><span>Week 1 preview</span></div>
-          <p className="login-disclaimer">This temporary role selector is for development only. Firebase Authentication will be configured in a later project week.</p>
+          <p className="login-intro">
+            {selectedRole
+              ? `Sign in to your ${roleLabels[selectedRole]} account. Your verified profile determines your access.`
+              : "Sign in to your account or create a donor account."}
+          </p>
+          <LoginForm selectedRole={selectedRole} />
+          <div className="login-divider"><span>Secure access</span></div>
+          <p className="login-disclaimer">Your verified Firebase account and assigned JeevaSetu role determine which records and actions are available.</p>
         </div>
         <span className="login-copyright">ATME College of Engineering · Mini-project</span>
       </section>

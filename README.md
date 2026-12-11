@@ -15,15 +15,15 @@ city-wide deployment.
 
 - Next.js, React, TypeScript, and Tailwind CSS frontend.
 - FastAPI backend with a health endpoint and placeholder resource routes.
-- Five role dashboards and a development-only mock role login.
-- A browser-local demo store for donation, inspection, NGO pickup/distribution,
-  and organic recovery workflows.
+- Five role dashboards backed by Firebase Authentication and Cloud Firestore.
+- Firestore-backed donation, inspection, NGO pickup/distribution, and organic
+  recovery workflows with role-based security rules.
 - TypeScript and Python data models, Firebase configuration placeholders, and
   database design notes.
 
-Mock data is stored in this browser's local storage. Firebase Authentication
-and Firestore are **not connected** until project credentials and security
-rules are configured.
+Firebase configuration is read from `frontend/.env.local`; never commit that
+file. The six required `NEXT_PUBLIC_FIREBASE_*` keys are listed in
+`frontend/.env.example`.
 
 ## Requirements
 
@@ -43,8 +43,8 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
-Choose **Explore the pilot** to select a development role, or use the
-landing-page demo links.
+Use **Open pilot** to sign in or create a donor account. Staff accounts need
+trusted role provisioning as described below.
 
 ### 2. Start the backend
 
@@ -76,7 +76,7 @@ E:\JeevaSetu
 ├── frontend
 │   ├── app                 # Landing, login, and dashboard routes
 │   ├── components          # Shared UI and role dashboards
-│   ├── lib                 # Demo store and Firebase placeholders
+│   ├── lib                 # Firebase Auth and Firestore services
 │   ├── types               # Shared domain types
 │   └── public
 ├── backend
@@ -84,26 +84,37 @@ E:\JeevaSetu
 │   │   ├── models           # Pydantic data models
 │   │   └── routes           # API resource placeholders
 │   └── requirements.txt
-└── docs                    # Database design and Week 1 progress
+├── docs                    # Database design and Week 1 progress
+├── firebase.json           # Firestore rules deployment configuration
+└── firestore.rules         # Role-based, deny-by-default rules
 ```
 
 ## Development notes
 
-- Demo users use fixed IDs such as `demo-donor` and `demo-inspector`. The role
-  selector is for development only and is **not authentication or access
-  control**.
-- Dashboard data is seeded locally and changes persist in the current browser.
-  Use the browser's site-data controls to clear the demo and restore its seed.
+- New accounts are donor-only. Enable Email/Password under Firebase Console →
+  Authentication → Sign-in method. Create staff users in Firebase
+  Authentication, then create `users/{uid}` in Firestore with their verified
+  role (`inspector`, `ngo`, `recovery`, or `admin`); do not allow clients to
+  assign privileged roles.
+- For the exact profile schema and the secure process for provisioning an
+  existing Auth account with no role profile, follow
+  [docs/database-design.md](docs/database-design.md#trusted-administrator-provisioning).
+- Deploy the root `firestore.rules` before testing. The rules are deny-by-default
+  and require authentication and a role profile for protected operations.
+  With the Firebase CLI installed, deploy them using
+  `firebase deploy --only firestore:rules --project <firebase-project-id>`.
+- Donations are stored in `food_donations`, with the Firestore document ID
+  exposed as `id` in the UI. Inspection, recovery, and NGO decline records use
+  their own collections.
 - The backend routes intentionally return empty collections / placeholder
-  responses; Week 1 does not connect them to Firestore.
-- Firebase environment variable names are listed in `frontend/.env.example`.
-  Never commit real credentials.
+  responses; the frontend writes directly to Firestore using the Firebase Web
+  SDK.
 - Read [docs/database-design.md](docs/database-design.md) for collection
-  fields and [docs/week1-progress.md](docs/week1-progress.md) for completed and
-  deferred work.
+  fields, roles, and rules. For local setup, copy
+  `frontend/.env.example` to `frontend/.env.local`, fill in all six Firebase
+  web-app values, and restart Next.js.
 
 ## Next steps
 
-Configure Firebase Authentication and Firestore rules, replace mock identity
-with verified role claims, connect the API to Firestore, and add tests and
-deployment configuration before using real participant data.
+The FastAPI routes remain placeholders. Review deployment, privacy, retention,
+and operational procedures before using real participant data.
